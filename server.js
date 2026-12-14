@@ -8,7 +8,7 @@ const contactRoutes = require('./routes/contactRoutes')
 
 const app = express()
 const PORT = process.env.PORT || 5000
-const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',').map(x => x.trim())
+const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173','https://yadneshnaik.vercel.app/').split(',').map(x => x.trim())
 
 app.use(helmet())
 app.use(cors({
