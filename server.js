@@ -1,84 +1,55 @@
+require('dotenv').config();
 
-require('dotenv').config()
+const mongoose = require('mongoose');
+const app = require('./app');
 
-const express = require('express')
-const mongoose = require('mongoose')
-const cors = require('cors')
-const helmet = require('helmet')
-const rateLimit = require('express-rate-limit')
-const contactRoutes = require('./routes/contactRoutes')
+const PORT = process.env.PORT || 5000;
+const HOST = '0.0.0.0';
 
-const app = express()
-const PORT = process.env.PORT || 5000
+mongoose.set('bufferCommands', false);
 
-const allowedOrigins = (
-  process.env.CLIENT_ORIGIN || 'http://localhost:5173'
-)
-  .split(',')
-  .map(origin => origin.trim().replace(/\/$/, ''))
+const server = app.listen(PORT, HOST, () => {
+  console.log(`NEXUS YADNESH API listening on ${HOST}:${PORT}`);
+  connectDatabase();
+});
 
-app.use(helmet())
+async function connectDatabase() {
+  const uri = process.env.MONGODB_URI;
 
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) {
-      return callback(null, true)
-    }
-
-    console.error('Blocked CORS origin:', origin)
-    return callback(new Error('Origin not allowed by CORS'))
+  if (!uri) {
+    console.error('MONGODB_URI is missing. API is running, but database features are unavailable.');
+    return;
   }
-}))
 
-app.use(express.json({ limit: '20kb' }))
-
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'ok',
-    service: 'NEXUS YADNESH API'
-  })
-})
-
-app.use(
-  '/api/contact',
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 8,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false
-  })
-)
-
-app.use('/api/contact', contactRoutes)
-
-app.use((err, req, res, next) => {
-  console.error(err.message)
-
-  res.status(err.status || 500).json({
-    message: err.status
-      ? err.message
-      : 'Server error. Please try again later.'
-  })
-})
-
-async function start() {
   try {
-    if (!process.env.MONGODB_URI) {
-      throw new Error('MONGODB_URI is missing')
-    }
-
-    await mongoose.connect(process.env.MONGODB_URI)
-
-    console.log('MongoDB connected')
-
-    app.listen(PORT, '0.0.0.0', () => {
-      console.log(`NEXUS API running on port ${PORT}`)
-    })
-
+    await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: 10000
+    });
+    console.log('MongoDB connected successfully.');
   } catch (error) {
-    console.error('Startup failed:', error.message)
-    process.exit(1)
+    console.error('MongoDB connection failed:', error.message);
+    console.error('Check MONGODB_URI, Atlas network access, database user and password.');
   }
 }
 
-start()
+mongoose.connection.on('disconnected', () => {
+  console.warn('MongoDB disconnected.');
+});
+
+mongoose.connection.on('error', error => {
+  console.error('MongoDB connection error:', error.message);
+});
+
+async function shutdown(signal) {
+  console.log(`${signal} received. Shutting down...`);
+  server.close(async () => {
+    try {
+      await mongoose.disconnect();
+    } finally {
+      process.exit(0);
+    }
+  });
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
